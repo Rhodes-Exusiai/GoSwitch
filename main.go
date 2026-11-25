@@ -121,6 +121,13 @@ func runSelfTest() int {
 
 	mode := switcher.DetectMode(root)
 	current, source := switcher.CurrentID(root, items)
+
+	var currentItem version.Item
+	if current != "" {
+		if it, err := version.Resolve(items, current); err == nil {
+			currentItem = it
+		}
+	}
 	if current == "" {
 		current, source = "（未设置）", "-"
 	}
@@ -140,7 +147,7 @@ func runSelfTest() int {
 	if userPath, err := (envstore.Store{Scope: envstore.ScopeUser}).Path(); err == nil {
 		fmt.Println("用户级 PATH 中的 Go 条目：", envstore.FindManaged(userPath.Data, root))
 	}
-	for _, w := range switcher.ResidualWarnings(root) {
+	for _, w := range switcher.ResidualWarnings(root, currentItem) {
 		fmt.Println("提示：", w)
 	}
 	return 0

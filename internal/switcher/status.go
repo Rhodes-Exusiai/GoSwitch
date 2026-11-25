@@ -61,23 +61,47 @@ func ManagedBinFor(root string, mode Mode, it version.Item) string {
 	return it.Bin
 }
 
-// ResidualWarnings 返回系统级里可能盖住用户级设置的残留项。
+// ResidualWarnings 返回系统级里"会盖住用户级设置、且指向的不是当前版本"的条目。
 //
 // Windows 合并环境变量的顺序是"系统级在前、用户级在后"，系统级里的旧 Go 条目
-// 会让用户级的新设置失效，所以界面要主动提示。
-func ResidualWarnings(root string) []string {
+// 会让用户级的新设置失效。但注意：系统级里那条**正确**的条目（current\bin 或当前
+// 版本的 bin）不算残留 —— 否则「应用到系统级」成功后提示会永久消不掉。
+func ResidualWarnings(root string, current version.Item) []string {
 	machine := envstore.Store{Scope: envstore.ScopeMachine}
 	out := make([]string, 0, 2)
 
+	desired := filepath.Join(root, version.CurrentDirName, "bin")
+	if current.Path != "" {
+		desired = ManagedBinFor(root, DetectMode(root), current)
+	}
+
 	if v, err := machine.Path(); err == nil {
-		if found := envstore.FindManaged(v.Data, root); len(found) > 0 {
+		if stale := staleManaged(envstore.FindManaged(v.Data, root), desired); len(stale) > 0 {
 			out = append(out, fmt.Sprintf(
-				"系统级 PATH 仍有 %d 条 Go 条目且优先级更高，建议点击「应用到系统级」", len(found)))
+				"系统级 PATH 还有 %d 条别的 Go 条目（%s），会优先于当前版本，点「应用到系统级」可清理",
+				len(stale), strings.Join(stale, "、")))
 		}
 	}
 
 	if g, err := machine.Goroot(); err == nil && g != "" {
-		out = append(out, "系统级 GOROOT 仍指向 "+g+"，会覆盖用户级设置")
+		out = append(out, "系统级 GOROOT 仍指向 "+g+"，会覆盖后续切换，点「应用到系统级」可清除")
 	}
 	return out
+}
+
+// staleManaged 从受管条目里挑出与期望值不同的那些。
+//
+// 比较忽略大小写与结尾反斜杠，避免把同一个路径误判成残留。
+func staleManaged(entries []string, desired string) []string {
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !samePath(e, desired) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func samePath(a, b string) bool {
+	return strings.EqualFold(strings.TrimSuffix(strings.TrimSpace(a), `\`), strings.TrimSuffix(strings.TrimSpace(b), `\`))
 }

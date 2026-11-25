@@ -140,7 +140,7 @@ func Switch(opts Options) (*Result, error) {
 		report(Step{Title: "通知系统环境变更", State: StateOK, Detail: "已广播 WM_SETTINGCHANGE"})
 	}
 
-	checkResidual(opts.Root, opts.Scopes, report)
+	checkResidual(opts.Root, opts.Item, opts.Scopes, report)
 
 	managedExe := filepath.Join(res.ManagedBin, "go.exe")
 	if out, err := version.DefaultProbe(managedExe); err != nil {
@@ -198,16 +198,32 @@ func ensureLink(linkPath, target string) (bool, error) {
 func applyScope(sc envstore.Scope, root string, it version.Item, managedBin string, report func(Step)) error {
 	store := envstore.Store{Scope: sc}
 
-	changed, err := store.SetGorootIfChanged(it.Path)
-	if err != nil {
-		report(Step{Title: sc.DisplayName() + " GOROOT", State: StateFail, Detail: err.Error()})
-		return err
+	if sc == envstore.ScopeMachine {
+		// 系统级刻意不写 GOROOT：它是个静态值，这次写对了，下次切版本就指向旧版本，
+		// 还会盖住用户级设置，导致"go1.20 的 GOROOT 配 go1.27.4 的编译器"这类错误。
+		// 系统级 PATH 指向 current\bin，靠联接自然跟随版本，已经足够。
+		removed, err := store.DeleteGoroot()
+		if err != nil {
+			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateFail, Detail: err.Error()})
+			return err
+		}
+		if removed {
+			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: "已移除（它会覆盖后续切换）"})
+		} else {
+			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: "本就未设置，无需处理"})
+		}
+	} else {
+		changed, err := store.SetGorootIfChanged(it.Path)
+		if err != nil {
+			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateFail, Detail: err.Error()})
+			return err
+		}
+		detail := it.Path
+		if !changed {
+			detail += "（已是该值）"
+		}
+		report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: detail})
 	}
-	detail := it.Path
-	if !changed {
-		detail += "（已是该值）"
-	}
-	report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: detail})
 
 	pathChanged, removed, err := store.ApplyPath(root, managedBin)
 	if err != nil {
@@ -228,14 +244,14 @@ func applyScope(sc envstore.Scope, root string, it version.Item, managedBin stri
 }
 
 // checkResidual 在未写系统级时，提醒系统级里可能存在的旧条目。
-func checkResidual(root string, scopes []envstore.Scope, report func(Step)) {
+func checkResidual(root string, current version.Item, scopes []envstore.Scope, report func(Step)) {
 	for _, sc := range scopes {
 		if sc == envstore.ScopeMachine {
 			return
 		}
 	}
 
-	for _, w := range ResidualWarnings(root) {
+	for _, w := range ResidualWarnings(root, current) {
 		report(Step{Title: "系统级残留检查", State: StateWarn, Detail: w})
 	}
 }
@@ -267,16 +283,22 @@ func RunElevatedJob(jobPath string) int {
 	res := elevate.Result{Nonce: job.Nonce}
 
 	store := envstore.Store{Scope: envstore.ScopeMachine}
-	if _, err := store.SetGorootIfChanged(job.Goroot); err != nil {
-		res.Error = "写入系统级 GOROOT 失败：" + err.Error()
+
+	// 与用户级切换保持一致：系统级只写 PATH，不写 GOROOT。
+	removedGoroot, err := store.DeleteGoroot()
+	if err != nil {
+		res.Error = "清理系统级 GOROOT 失败：" + err.Error()
 	} else if changed, removed, err := store.ApplyPath(job.Root, job.ManagedBin); err != nil {
 		res.Error = "写入系统级 PATH 失败：" + err.Error()
 	} else {
-		detail := "系统级 GOROOT = " + job.Goroot
+		detail := "系统级 PATH 已指向 " + job.ManagedBin
 		if changed {
-			detail += fmt.Sprintf("；PATH 已更新（清理 %d 条旧条目）", removed)
+			detail += fmt.Sprintf("（清理 %d 条旧条目）", removed)
 		} else {
-			detail += "；PATH 已是目标值"
+			detail += "（本就是目标值）"
+		}
+		if removedGoroot {
+			detail += "；已移除系统级 GOROOT，避免它盖住后续切换"
 		}
 		res.Detail = append(res.Detail, detail)
 		res.OK = true

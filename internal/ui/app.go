@@ -216,7 +216,14 @@ func (a *App) snapshot() statePayload {
 	curID, source := switcher.CurrentID(root, items)
 	out.Current = curID
 	out.CurrentSource = source
-	out.Warnings = switcher.ResidualWarnings(root)
+
+	var curItem version.Item
+	if curID != "" {
+		if it, err := version.Resolve(items, curID); err == nil {
+			curItem = it
+		}
+	}
+	out.Warnings = switcher.ResidualWarnings(root, curItem)
 
 	for _, it := range items {
 		out.Items = append(out.Items, itemPayload{

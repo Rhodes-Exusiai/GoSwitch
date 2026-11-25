@@ -151,6 +151,25 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 **为什么先改联接再写环境变量**：Link 模式下 `Path` 恒为 `<root>\current\bin`，联接一致的
 瞬间就全量生效；反过来先写注册表，一旦建链失败就会留下"PATH 指向不存在版本"的坏状态。
 
+**为什么系统级只写 PATH、不写 GOROOT**：`GOROOT` 是"当前版本"的属性。写死在系统级后，
+下次切换版本时它会继续指向旧目录，而且系统级优先级高于用户级，于是出现 `go.exe` 是 1.27.4、
+标准库却按 1.20 找的错位，直接报：
+
+```
+compile: version "go1.20" does not match go tool version "go1.27.4"
+```
+
+系统级 `Path` 指向 `current\bin`，靠联接自然跟随版本，已经够用；点「应用到系统级」时会把
+残留的系统级 `GOROOT` 一并删掉。
+
+**残留提示的判定口径**：只有当系统级里的 Go 条目**不是**当前期望的那一条，或者系统级
+`GOROOT` 仍然存在时才提示。系统级里那条正确的 `current\bin` 不算残留——否则「应用到
+系统级」成功后提示会永远消不掉。
+
+**已知副作用**：全局 `GOROOT` 存在时，绕过 `current` 直接调用其它版本的 `go.exe`
+（例如 `...\go1.22.12\bin\go.exe build`）会因为 `GOROOT` 不匹配而失败。此时把 `GOROOT`
+清空即可（`set GOROOT=`）。本项目的版本探针正是因此显式清空了 `GOROOT`。
+
 ---
 
 ## 已知限制

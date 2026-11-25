@@ -165,3 +165,31 @@ func TestLiveSwitchToCurrent(t *testing.T) {
 		t.Fatalf("切换后当前版本应仍为 %s，实际 %s（来源 %s）", current, after, source)
 	}
 }
+
+// TestStaleManaged 是"误报残留"的回归测试：
+// 系统级里那条正确条目不能被当成残留，否则点完「应用到系统级」提示永远消不掉。
+func TestStaleManaged(t *testing.T) {
+	root := `D:/Go Files\Go`
+	desired := root + `\current\bin`
+
+	cases := []struct {
+		name    string
+		entries []string
+		want    int
+	}{
+		{"空列表", nil, 0},
+		{"只有正确条目", []string{desired}, 0},
+		{"结尾多一个反斜杠", []string{desired + `\`}, 0},
+		{"大小写不同", []string{`d:/go files\go\CURRENT\BIN`}, 0},
+		{"指向旧版本", []string{root + `\go1.20\bin`}, 1},
+		{"正确条目 + 旧版本", []string{desired, root + `\go1.22.12\bin`}, 1},
+		{"历史遗留 Program Files 路径", []string{`D:/Develop/Program Files\Go1.20\bin`}, 1},
+	}
+
+	for _, c := range cases {
+		got := staleManaged(c.entries, desired)
+		if len(got) != c.want {
+			t.Fatalf("[%s] 期望残留 %d 条，实际 %d 条：%v", c.name, c.want, len(got), got)
+		}
+	}
+}

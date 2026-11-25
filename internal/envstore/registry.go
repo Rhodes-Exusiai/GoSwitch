@@ -183,3 +183,27 @@ func (s Store) SetGorootIfChanged(v string) (bool, error) {
 	}
 	return true, s.SetGoroot(v)
 }
+
+// DeleteGoroot 删除 GOROOT 值，返回是否真的删掉了东西。
+//
+// GOROOT 是"当前版本"的属性，写死在系统级会在下次切换后变成错的并覆盖用户级，
+// 所以系统级不该保留它。
+func (s Store) DeleteGoroot() (bool, error) {
+	k, err := s.open(true)
+	if err != nil {
+		return false, err
+	}
+	defer k.Close()
+
+	if _, _, err := k.GetStringValue("GOROOT"); err != nil {
+		if err == registry.ErrNotExist {
+			return false, nil
+		}
+		return false, fmt.Errorf("读取 GOROOT 失败：%w", err)
+	}
+
+	if err := k.DeleteValue("GOROOT"); err != nil && err != registry.ErrNotExist {
+		return false, fmt.Errorf("删除 GOROOT 失败：%w", err)
+	}
+	return true, nil
+}
