@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	superSample = 4 // 超采样倍数，用于抗锯齿
+	superSample   = 4 // 超采样倍数，用于抗锯齿
 	bgR, bgG, bgB = 0x1F, 0x7A, 0x4D
 	fgR, fgG, fgB = 0xFF, 0xFF, 0xFF
 )

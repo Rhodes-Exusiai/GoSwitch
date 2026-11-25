@@ -103,11 +103,34 @@ GoSwitch/
 │  ├─ config/           配置持久化（%LOCALAPPDATA%\GoSwitch\config.json）
 │  ├─ winapi/           Win32 薄封装（广播、DPI、消息框、ShellExecute、互斥体）
 │  └─ ui/               WebView2 组装与前后端协议
+├─ tools/mkicon/        图标生成器（纯几何绘制，无外部依赖）
+├─ assets/              app.ico 与预览图
+├─ rsrc.syso            编进 exe 的图标资源（由 rsrc 生成，随仓库提交）
 ├─ .run/                GoLand 运行配置
 ├─ .workbuddy/          规划与说明文档
 ├─ .temp/               临时产物（构建中间文件、提权任务）
 └─ dist/                发布产物
 ```
+
+---
+
+## 应用图标
+
+图标是**画出来的**，不是找的素材：`tools/mkicon` 用纯几何（圆角方块 + 白色字母 G）
+在 16/24/32/48/64/128/256 七个尺寸上超采样渲染，输出 `assets/app.ico` 和一张 512px 的
+`assets/preview.png` 供肉眼检查。
+
+改了配色或比例后重新生成并编进 exe：
+
+```powershell
+go run ./tools/mkicon
+& "$env:GOPATH\bin\rsrc.exe" -ico assets/app.ico -o rsrc.syso -arch amd64
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+`rsrc.syso` 必须随仓库提交 —— `go build` 会自动把它链进 exe，否则图标会丢。
+图标组 ID 是 1，对应 `internal/ui/app.go` 里的 `WindowOptions.IconId`，
+改图标 ID 时两处都要动。
 
 ---
 
