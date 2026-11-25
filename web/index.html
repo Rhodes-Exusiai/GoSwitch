@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoSwitch</title>
+<style>
+/*{{STYLE}}*/
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">Go</div>
+      <div class="brand-text">
+        <h1>GoSwitch</h1>
+        <p id="rootLabel" class="muted">正在读取版本目录…</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span id="modeBadge" class="badge" title="部署模式">—</span>
+      <span id="permBadge" class="badge" title="当前权限">—</span>
+    </div>
+  </header>
+
+  <section id="currentCard" class="current-card">
+    <div class="current-main">
+      <div class="current-label">当前使用</div>
+      <div id="currentVersion" class="current-version">—</div>
+      <div class="current-meta">
+        <span id="currentSource" class="tag">—</span>
+        <span id="currentGoVersion" class="muted mono"></span>
+      </div>
+    </div>
+    <button id="btnOpenCurrent" class="btn ghost" type="button">定位 current</button>
+  </section>
+
+  <section class="list-section">
+    <div class="list-head">
+      <h2>可用版本</h2>
+      <div class="list-head-right">
+        <span id="listHint" class="muted"></span>
+        <button id="btnRefresh" class="btn ghost small" type="button">刷新</button>
+      </div>
+    </div>
+    <div id="list" class="list"></div>
+    <div id="emptyState" class="empty hidden"></div>
+  </section>
+
+  <footer class="toolbar">
+    <div class="root-editor">
+      <label for="rootInput">版本根目录</label>
+      <input id="rootInput" type="text" spellcheck="false" autocomplete="off">
+      <button id="btnSaveRoot" class="btn ghost small" type="button">保存并重扫</button>
+    </div>
+    <div class="toolbar-right">
+      <button id="btnApplyMachine" class="btn secondary" type="button">应用到系统级</button>
+      <span class="muted small-text">会写入系统环境变量，影响所有用户，需要管理员授权</span>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+
+<script>
+/*{{SCRIPT}}*/
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# 编译产物
+*.exe
+*.test
+out/
+bin/
+dist/
+
+# 本地临时
+.temp/
+
+# IDE
+.idea/
+*.iml
