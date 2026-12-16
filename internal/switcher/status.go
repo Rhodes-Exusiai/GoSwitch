@@ -84,7 +84,13 @@ func ResidualWarnings(root string, current version.Item) []string {
 	}
 
 	if g, err := machine.Goroot(); err == nil && g != "" {
-		out = append(out, "系统级 GOROOT 仍指向 "+g+"，会覆盖后续切换，点「应用到系统级」可清除")
+		out = append(out, "系统级 GOROOT 仍指向 "+g+"，它不会跟随切换，会造成版本错配，点「应用到系统级」可清除")
+	}
+
+	// 用户级 GOROOT 同样不该存在：已打开的终端/IDE 拿的是启动时的环境快照，
+	// 切换后 PATH 走 current 联接已是新版本，GOROOT 却还是旧版本，两边错位。
+	if g, err := (envstore.Store{Scope: envstore.ScopeUser}).Goroot(); err == nil && g != "" {
+		out = append(out, "用户级 GOROOT 仍指向 "+g+"，它不会跟随切换，会造成版本错配，切换一次版本即可清除")
 	}
 	return out
 }

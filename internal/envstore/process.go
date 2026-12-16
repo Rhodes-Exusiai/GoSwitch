@@ -5,11 +5,13 @@ import (
 	"strings"
 )
 
-// RefreshProcess 让当前进程立即看到新的 GOROOT 与 Path。
+// RefreshProcess 让当前进程立即看到新的 Path，并清掉 GOROOT。
 //
-// 已启动的其它进程（终端、IDE）仍持有旧环境快照，必须重开才会读到新值。
-func RefreshProcess(goroot, root, managedBin string) {
-	_ = os.Setenv("GOROOT", goroot)
+// GOROOT 不再设置：它会把版本钉死，go 改为从可执行文件路径推断，结果是
+// <root>\current，天然跟随联接。已启动的其它进程（终端、IDE）仍持有旧环境
+// 快照，但它们的 PATH 指向 current\bin，所以切换后它们也能立刻用上新版本。
+func RefreshProcess(root, managedBin string) {
+	_ = os.Unsetenv("GOROOT")
 
 	cur := os.Getenv("Path")
 	if cur == "" {

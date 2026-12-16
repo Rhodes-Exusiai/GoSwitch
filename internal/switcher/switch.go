@@ -131,8 +131,8 @@ func Switch(opts Options) (*Result, error) {
 		}
 	}
 
-	envstore.RefreshProcess(opts.Item.Path, opts.Root, res.ManagedBin)
-	report(Step{Title: "刷新当前进程环境", State: StateOK, Detail: "GOROOT 与 PATH 已在本进程生效"})
+	envstore.RefreshProcess(opts.Root, res.ManagedBin)
+	report(Step{Title: "刷新当前进程环境", State: StateOK, Detail: "PATH 已在本进程生效，GOROOT 改由 go 自行推断"})
 
 	if err := winapi.BroadcastEnvironmentChange(); err != nil {
 		report(Step{Title: "通知系统环境变更", State: StateWarn, Detail: "广播失败，不影响新开终端读取"})
@@ -198,32 +198,25 @@ func ensureLink(linkPath, target string) (bool, error) {
 func applyScope(sc envstore.Scope, root string, it version.Item, managedBin string, report func(Step)) error {
 	store := envstore.Store{Scope: sc}
 
-	if sc == envstore.ScopeMachine {
-		// 系统级刻意不写 GOROOT：它是个静态值，这次写对了，下次切版本就指向旧版本，
-		// 还会盖住用户级设置，导致"go1.20 的 GOROOT 配 go1.27.4 的编译器"这类错误。
-		// 系统级 PATH 指向 current\bin，靠联接自然跟随版本，已经足够。
-		removed, err := store.DeleteGoroot()
-		if err != nil {
-			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateFail, Detail: err.Error()})
-			return err
-		}
-		if removed {
-			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: "已移除（它会覆盖后续切换）"})
-		} else {
-			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: "本就未设置，无需处理"})
-		}
-	} else {
-		changed, err := store.SetGorootIfChanged(it.Path)
-		if err != nil {
-			report(Step{Title: sc.DisplayName() + " GOROOT", State: StateFail, Detail: err.Error()})
-			return err
-		}
-		detail := it.Path
-		if !changed {
-			detail += "（已是该值）"
-		}
-		report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: detail})
+	// 两个作用域都不再写 GOROOT，反而清掉可能存在的旧值。
+	//
+	// GOROOT 是"当前版本"的属性，写进环境变量后就被钉死在那个版本上：已打开的
+	// 终端/IDE 拿的是启动时的快照，切换版本后 PATH 走 current 联接已经指向新版本，
+	// GOROOT 却还是旧的，于是出现
+	//   compile: version "go1.20" does not match go tool version "go1.26.11"
+	//
+	// 清掉之后 go 会从可执行文件路径推断 GOROOT，推断结果是 <root>\current，
+	// 它本身是个联接，天然跟随切换——连已打开的终端都能立刻用上新版本。
+	removedGoroot, err := store.DeleteGoroot()
+	if err != nil {
+		report(Step{Title: sc.DisplayName() + " GOROOT", State: StateFail, Detail: err.Error()})
+		return err
 	}
+	detail := "本就未设置，无需处理"
+	if removedGoroot {
+		detail = "已清除（固定值会与新版本错位）"
+	}
+	report(Step{Title: sc.DisplayName() + " GOROOT", State: StateOK, Detail: detail})
 
 	pathChanged, removed, err := store.ApplyPath(root, managedBin)
 	if err != nil {
@@ -284,8 +277,12 @@ func RunElevatedJob(jobPath string) int {
 
 	store := envstore.Store{Scope: envstore.ScopeMachine}
 
-	// 与用户级切换保持一致：系统级只写 PATH，不写 GOROOT。
+	// 与用户级切换保持一致：两个作用域都不写 GOROOT，只清理残留。
 	removedGoroot, err := store.DeleteGoroot()
+	removedUserGoroot := false
+	if err == nil {
+		removedUserGoroot, _ = (envstore.Store{Scope: envstore.ScopeUser}).DeleteGoroot()
+	}
 	if err != nil {
 		res.Error = "清理系统级 GOROOT 失败：" + err.Error()
 	} else if changed, removed, err := store.ApplyPath(job.Root, job.ManagedBin); err != nil {
@@ -297,8 +294,8 @@ func RunElevatedJob(jobPath string) int {
 		} else {
 			detail += "（本就是目标值）"
 		}
-		if removedGoroot {
-			detail += "；已移除系统级 GOROOT，避免它盖住后续切换"
+		if removedGoroot || removedUserGoroot {
+			detail += "；已清除 GOROOT 环境变量（固定值会与新版本错位）"
 		}
 		res.Detail = append(res.Detail, detail)
 		res.OK = true
