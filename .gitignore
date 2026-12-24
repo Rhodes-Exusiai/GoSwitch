@@ -5,8 +5,9 @@ out/
 bin/
 dist/
 
-# 本地临时
+# 本地临时与工作记录
 .temp/
+.workbuddy/
 
 # IDE
 .idea/
