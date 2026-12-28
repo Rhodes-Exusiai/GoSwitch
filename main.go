@@ -91,10 +91,19 @@ func main() {
 	}
 }
 
-// loadPage 合成单页 HTML：开发模式读磁盘，便于改完刷新即见；发布模式读嵌入资源。
+// loadPage 合成单页 HTML：开发模式优先读磁盘 web/，找不到时回退内嵌资源；发布模式读嵌入资源。
 func loadPage(dev bool) (string, error) {
 	if dev {
-		return ui.BuildPage(os.DirFS("."), "web")
+		cands := []string{"."}
+		if exe, err := os.Executable(); err == nil {
+			cands = append(cands, filepath.Join(filepath.Dir(exe), ".."))
+		}
+		for _, base := range cands {
+			dir := filepath.Join(base, "web")
+			if fi, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !fi.IsDir() {
+				return ui.BuildPage(os.DirFS(base), "web")
+			}
+		}
 	}
 	return ui.BuildPage(webAssets, "web")
 }

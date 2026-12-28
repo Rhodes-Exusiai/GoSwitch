@@ -1,10 +1,12 @@
 # GoSwitch
 
 图形化的 Go 多版本切换器（Windows）。双击打开就能看到本机所有 Go 版本，点一下就切换
-`current` 联接、`GOROOT` 与 `Path`，不用再记命令行参数。
+`current` 联接与 `Path`（不设置 `GOROOT` 环境变量），不用再记命令行参数。
 
 - 纯 Go + WebView2，**不依赖 cgo**，没有 gcc 也能构建和调试
-- 界面资源用 `//go:embed` 编进 exe，发布版是单文件
+- 二次元图标 + Q 版看板娘立绘内嵌在单文件 exe 中
+- 壁纸库功能：`wallpaper/` 预设缩略图切换、自选本机图片、纯色背景，支持「雾化」「虚化」比例实时调节
+- 固定 16:9 界面（逻辑客户区 `1024×576`），玻璃拟态卡片 + 网格对齐排版
 - 日常切换只写用户级环境变量，不需要管理员；系统级单独一键提权
 
 ---
@@ -93,18 +95,21 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 GoSwitch/
 ├─ main.go              入口：参数、日志、DPI、单实例、WebView2 预检、提权分支
-├─ web/                 界面（index.html / style.css / app.js，编译时内联成单页）
+├─ web/                 界面（index.html / style.css / app.js）与内嵌素材 assets/（icon.png、mascot.png）
+├─ wallpaper/           预设壁纸库（png/jpg/bmp，由用户放置）
 ├─ internal/
 │  ├─ version/          版本扫描、PE 架构识别、版本号解析与排序
 │  ├─ envstore/         Path 改写算法、注册表读写（保留 REG_EXPAND_SZ）
 │  ├─ junction/         目录联接的建/删/读/判型
 │  ├─ switcher/         切换编排、当前版本判定、系统级残留检查
 │  ├─ elevate/          提权任务文件与结果回传
-│  ├─ config/           配置持久化（%LOCALAPPDATA%\GoSwitch\config.json）
-│  ├─ winapi/           Win32 薄封装（广播、DPI、消息框、ShellExecute、互斥体）
-│  └─ ui/               WebView2 组装与前后端协议
-├─ tools/mkicon/        图标生成器（纯几何绘制，无外部依赖）
-├─ assets/              app.ico 与预览图
+│  ├─ config/           配置持久化（%LOCALAPPDATA%\GoSwitch\config.json，含壁纸偏好）
+│  ├─ wallpaper/        壁纸目录解析、预设枚举、降采样编码与缩略图生成
+│  ├─ winapi/           Win32 薄封装（含原生选图对话框、精确 16:9 窗口尺寸）
+│  └─ ui/               WebView2 组装、壁纸接口、缩略图后台任务与前后端协议
+├─ tools/assetprep/     图标与绿幕立绘加工工具（生成多尺寸 ICO、圆角 PNG、透明立绘）
+├─ tools/mkicon/        早期纯几何图标工具（已被 assetprep 取代，保留备查）
+├─ assets/              anime-icon.png（原图）、app.ico、icon.png
 ├─ rsrc.syso            编进 exe 的图标资源（由 rsrc 生成，随仓库提交）
 ├─ .run/                GoLand 运行配置
 ├─ .workbuddy/          规划与说明文档
@@ -114,23 +119,46 @@ GoSwitch/
 
 ---
 
-## 应用图标
+## 二次元图标、立绘与壁纸
 
-图标是**画出来的**，不是找的素材：`tools/mkicon` 用纯几何（圆角方块 + 白色字母 G）
-在 16/24/32/48/64/128/256 七个尺寸上超采样渲染，输出 `assets/app.ico` 和一张 512px 的
-`assets/preview.png` 供肉眼检查。
+### 素材加工与图标嵌入
 
-改了配色或比例后重新生成并编进 exe：
+图标是二次元头像（`assets/anime-icon.png`），立绘是 Q 版猫耳看板娘（绿幕原图 `assets/mascot-green.png`
+经 `tools/assetprep` 抠图去绿边、裁边缩放到高 480px 得到 `web/assets/mascot.png`）。
+
+修改原图或参数后重新生成并编进 exe：
 
 ```powershell
-go run ./tools/mkicon
+go run ./tools/assetprep
 & "$env:GOPATH\bin\rsrc.exe" -ico assets/app.ico -o rsrc.syso -arch amd64
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-`rsrc.syso` 必须随仓库提交 —— `go build` 会自动把它链进 exe，否则图标会丢。
-图标组 ID 是 1，对应 `internal/ui/app.go` 里的 `WindowOptions.IconId`，
-改图标 ID 时两处都要动。
+- `rsrc.syso` 必须随仓库提交——`go build` 会自动把它链进 exe，否则任务栏/文件图标会丢。
+- 图标组 ID 是 1，对应 `internal/ui/app.go` 的 `WindowOptions.IconId`（窗口标题栏图标）。
+- 页眉图标与立绘通过 `ui.BuildPage` 转成 `data:image/png;base64,...` 内联进 HTML（`SetHtml` 的
+  `about:blank` origin 不支持相对路径资源）。
+
+### 壁纸功能
+
+- **预设壁纸库不随仓库分发**：`wallpaper/` 已在 `.gitignore` 中忽略（用户本地自备图片，代码库与 Release 均不包含）。
+  自行在本地建 `wallpaper/` 放入图片即可获得预设列表；不放也能正常使用「自选图片」或「纯色背景」。
+- **预设库目录解析顺序**：`<exe目录>\wallpaper` → `<当前工作目录>\wallpaper` → `<exe父目录>\wallpaper`。
+  因此在项目根目录用 GoLand 运行时会自动找到项目里的 `wallpaper/`；直接运行 `dist\GoSwitch.exe`
+  也会找到上一级的 `wallpaper/`。拷到别的电脑时，把 `wallpaper` 文件夹放在 exe 旁边即可。
+- **切换方式**：右侧面板支持 `‹`/`›` 循环切换、缩略图直接点击、「自选图片…」（原生文件对话框选择
+  PNG/JPG/JPEG/BMP，支持任意本机目录）以及「纯色背景」。
+- **雾化与虚化**：0–100% 滑块实时预览（拖动时纯前端 CSS 渲染，不经过 Go）：
+  - 雾化：与参考实现一致的冷白 `(248,250,253)` 按百分比混合（`rgba(248,250,253,f)` 覆盖层）；
+  - 虚化：`0–100%` 映射模糊半径 `0–28px`（壁纸层外扩 40px，消除模糊边缘黑晕）。
+- **持久化**：写入 `%LOCALAPPDATA%\GoSwitch\config.json`（`wallpaperMode`、`wallpaperPath`、
+  `wallpaperFog`、`wallpaperBlur`），重启自动恢复；修改版本根目录不会影响壁纸设置。
+
+### 16:9 窗口与对齐
+
+客户区固定为精确 16:9（逻辑 `1024×576`，`winapi.FixedClientPixels` 按窗口 DPI 计算物理像素，
+保证物理像素与 CSS 视口都是精确 16:9 整数），去掉拉伸边框与最大化按钮，自动在显示器工作区内居中。
+前端采用固定网格轨道 + 定宽等高按钮 + inline-flex 几何居中，列头与每行列起点逐像素对齐。
 
 ---
 

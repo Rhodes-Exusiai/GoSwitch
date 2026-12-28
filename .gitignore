@@ -5,9 +5,10 @@ out/
 bin/
 dist/
 
-# 本地临时与工作记录
+# 本地临时、工作记录与本地自备预设壁纸
 .temp/
 .workbuddy/
+wallpaper/
 
 # IDE
 .idea/

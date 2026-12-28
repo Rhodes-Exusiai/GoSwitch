@@ -17,14 +17,60 @@ const appDirName = "GoSwitch"
 // DefaultRoot 是本机 Go 版本的实际存放位置。
 const DefaultRoot = `D:\Develop\Work Files\Go Files\Go`
 
+// 壁纸模式。
+const (
+	WallpaperPreset = "preset" // 预设壁纸库中的某一张
+	WallpaperCustom = "custom" // 用户自选的本地图片
+	WallpaperPure   = "pure"   // 纯色渐变背景
+)
+
 // Config 是持久化配置。
 type Config struct {
 	Root string `json:"root"`
+
+	// 壁纸偏好：Fog / Blur 均为 0–100 的百分比。
+	WallpaperMode string `json:"wallpaperMode"`
+	WallpaperPath string `json:"wallpaperPath"`
+	WallpaperFog  int    `json:"wallpaperFog"`
+	WallpaperBlur int    `json:"wallpaperBlur"`
 }
 
 // Default 返回默认配置。
 func Default() Config {
-	return Config{Root: DefaultRoot}
+	return Config{
+		Root:          DefaultRoot,
+		WallpaperMode: WallpaperPreset,
+		WallpaperFog:  60,
+		WallpaperBlur: 20,
+	}
+}
+
+// Normalize 补齐空字段并把数值收敛到合法范围。
+func (c Config) Normalize() Config {
+	if c.Root == "" {
+		c.Root = DefaultRoot
+	}
+	switch c.WallpaperMode {
+	case WallpaperPreset, WallpaperCustom, WallpaperPure:
+	default:
+		// 旧版本配置没有壁纸字段，回退默认壁纸与默认参数。
+		c.WallpaperMode = WallpaperPreset
+		c.WallpaperFog = 60
+		c.WallpaperBlur = 20
+	}
+	c.WallpaperFog = clampPercent(c.WallpaperFog)
+	c.WallpaperBlur = clampPercent(c.WallpaperBlur)
+	return c
+}
+
+func clampPercent(v int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > 100 {
+		return 100
+	}
+	return v
 }
 
 // LocalDir 返回配置与日志的根目录，不存在时创建。
@@ -100,10 +146,7 @@ func Load() (Config, error) {
 		return Default(), fmt.Errorf("配置文件损坏，已备份为 config.json.bak 并回退默认值：%w", err)
 	}
 
-	if c.Root == "" {
-		c.Root = DefaultRoot
-	}
-	return c, nil
+	return c.Normalize(), nil
 }
 
 // Save 原子写入配置：先写临时文件再改名，避免断电留下半个文件。

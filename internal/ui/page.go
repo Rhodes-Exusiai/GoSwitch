@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/base64"
 	"fmt"
 	"io/fs"
 	"path"
@@ -39,7 +40,28 @@ func BuildPage(fsys fs.FS, dir string) (string, error) {
 	if !strings.Contains(html, scriptMarker) {
 		return "", fmt.Errorf("index.html 缺少脚本占位符 %s", scriptMarker)
 	}
+	if !strings.Contains(html, iconMarker) || !strings.Contains(html, mascotMarker) {
+		return "", fmt.Errorf("index.html 缺少图片占位符 %s 或 %s", iconMarker, mascotMarker)
+	}
 
+	dataURL := func(rel string) (string, error) {
+		data, err := fs.ReadFile(fsys, path.Join(dir, rel))
+		if err != nil {
+			return "", fmt.Errorf("读取内嵌素材 %s 失败：%w", rel, err)
+		}
+		return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data), nil
+	}
+	iconData, err := dataURL("assets/icon.png")
+	if err != nil {
+		return "", err
+	}
+	mascotData, err := dataURL("assets/mascot.png")
+	if err != nil {
+		return "", err
+	}
+
+	html = strings.Replace(html, iconMarker, iconData, 1)
+	html = strings.Replace(html, mascotMarker, mascotData, 1)
 	html = strings.Replace(html, styleMarker, css, 1)
 	html = strings.Replace(html, scriptMarker, js, 1)
 	return html, nil
@@ -48,4 +70,6 @@ func BuildPage(fsys fs.FS, dir string) (string, error) {
 const (
 	styleMarker  = "/*{{STYLE}}*/"
 	scriptMarker = "/*{{SCRIPT}}*/"
+	iconMarker   = "{{ICON_SRC}}"
+	mascotMarker = "{{MASCOT_SRC}}"
 )

@@ -24,10 +24,15 @@ type App struct {
 	dev  bool
 	html string
 
-	mu   sync.Mutex
-	wv   webview.WebView
-	busy bool
-	root string
+	mu          sync.Mutex
+	wv          webview.WebView
+	busy        bool
+	root        string
+	cfg         config.Config
+	wpCachePath string
+	wpCacheMod  int64
+	wpCacheImg  string
+	thumbs      map[string]string
 }
 
 // New 构造应用。配置读取失败不阻断启动，界面会显示可修正的错误。
@@ -36,10 +41,11 @@ func New(dev bool, html string) (*App, error) {
 	if err != nil {
 		log.Printf("加载配置：%v", err)
 	}
+	cfg = cfg.Normalize()
 	if err := config.ValidateRoot(cfg.Root); err != nil {
 		log.Printf("版本根目录不可用：%v", err)
 	}
-	return &App{dev: dev, html: html, root: cfg.Root}, nil
+	return &App{dev: dev, html: html, root: cfg.Root, cfg: cfg}, nil
 }
 
 // Run 创建窗口并进入消息循环，直到窗口关闭。
@@ -54,8 +60,8 @@ func (a *App) Run() error {
 		AutoFocus: true,
 		WindowOptions: webview.WindowOptions{
 			Title:  "GoSwitch — Go 多版本切换",
-			Width:  uint(winapi.Scale(1000, dpi)),
-			Height: uint(winapi.Scale(780, dpi)),
+			Width:  uint(winapi.Scale(LogicalClientW, dpi)),
+			Height: uint(winapi.Scale(LogicalClientW*9/16, dpi)),
 			Center: true,
 			// rsrc 把 app.ico 编进 exe 时的图标组 ID 是 1；不指定的话标题栏会用
 			// 系统默认图标（IDI_APPLICATION），任务栏才显示 exe 图标。
@@ -71,10 +77,18 @@ func (a *App) Run() error {
 	a.wv = w
 	a.mu.Unlock()
 
+	// 统一为精确 16:9 客户区（不可拉伸，适配壁纸比例，避免任意拉伸破坏排版对齐）。
+	if cw, ch, err := winapi.SetFixedClientSize(uintptr(w.Window()), LogicalClientW); err != nil {
+		log.Printf("设置 16:9 窗口尺寸失败：%v", err)
+	} else {
+		log.Printf("窗口客户区尺寸：%dx%d（比例 %.4f）", cw, ch, float64(cw)/float64(ch))
+	}
+
 	if err := w.Bind("goswitchCall", a.handleCall); err != nil {
 		return fmt.Errorf("注册界面接口失败：%w", err)
 	}
 
+	a.startThumbnailWorker()
 	w.SetHtml(a.html)
 	w.Run()
 	return nil
@@ -155,6 +169,12 @@ func (a *App) handleCall(reqJSON string) (out string, err error) {
 		_ = json.Unmarshal(req.Params, &p)
 		return a.setRoot(p.Root), nil
 
+	case "setWallpaper":
+		return a.setWallpaper(req.Params), nil
+
+	case "pickWallpaper":
+		return a.pickWallpaper(), nil
+
 	default:
 		return errJSON("未知操作：" + req.Method), nil
 	}
@@ -174,18 +194,21 @@ type itemPayload struct {
 }
 
 type statePayload struct {
-	Root          string        `json:"root"`
-	RootValid     bool          `json:"rootValid"`
-	RootError     string        `json:"rootError"`
-	Mode          string        `json:"mode"`
-	ModeLabel     string        `json:"modeLabel"`
-	Current       string        `json:"current"`
-	CurrentSource string        `json:"currentSource"`
-	Items         []itemPayload `json:"items"`
-	Elevated      bool          `json:"elevated"`
-	WebView2      string        `json:"webview2"`
-	Warnings      []string      `json:"warnings"`
+	Root          string           `json:"root"`
+	RootValid     bool             `json:"rootValid"`
+	RootError     string           `json:"rootError"`
+	Mode          string           `json:"mode"`
+	ModeLabel     string           `json:"modeLabel"`
+	Current       string           `json:"current"`
+	CurrentSource string           `json:"currentSource"`
+	Items         []itemPayload    `json:"items"`
+	Elevated      bool             `json:"elevated"`
+	WebView2      string           `json:"webview2"`
+	Warnings      []string         `json:"warnings"`
+	Wallpaper     wallpaperPayload `json:"wallpaper"`
 }
+
+const LogicalClientW = 1024 // 16:9 逻辑客户区宽（1024×576，可完整放进 1138×679 的逻辑工作区）
 
 func (a *App) snapshot() statePayload {
 	a.mu.Lock()
@@ -199,6 +222,7 @@ func (a *App) snapshot() statePayload {
 		ModeLabel: mode.Display(),
 		Elevated:  winapi.IsElevated(),
 		WebView2:  winapi.WebView2Version(),
+		Wallpaper: a.currentWallpaperPayload(),
 	}
 
 	if err := config.ValidateRoot(root); err != nil {
@@ -387,11 +411,19 @@ func (a *App) setRoot(root string) string {
 	if err := config.ValidateRoot(root); err != nil {
 		return errJSON(err.Error())
 	}
-	if err := config.Save(config.Config{Root: root}); err != nil {
+
+	// 保留壁纸等其它配置项，只改 Root。
+	a.mu.Lock()
+	c := a.cfg
+	c.Root = root
+	a.mu.Unlock()
+
+	if err := config.Save(c); err != nil {
 		return errJSON(err.Error())
 	}
 
 	a.mu.Lock()
+	a.cfg = c
 	a.root = root
 	a.mu.Unlock()
 

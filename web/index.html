@@ -9,60 +9,128 @@
 </style>
 </head>
 <body>
+
+<!-- 壁纸三层：图片虚化层（外扩防边缘黑晕）→ 冷白雾化层 → 前景玻璃界面 -->
+<div id="wpLayer" class="wp-layer"></div>
+<div id="wpFog" class="wp-fog"></div>
+
 <div class="app">
 
-  <header class="topbar">
+  <header class="glass topbar">
     <div class="brand">
-      <div class="logo">Go</div>
+      <img class="brand-icon" src="{{ICON_SRC}}" alt="GoSwitch 图标">
       <div class="brand-text">
         <h1>GoSwitch</h1>
-        <p id="rootLabel" class="muted">正在读取版本目录…</p>
+        <p id="rootLabel" class="mono" title="">正在读取版本目录…</p>
       </div>
     </div>
     <div class="badges">
       <span id="modeBadge" class="badge" title="部署模式">—</span>
-      <span id="permBadge" class="badge" title="当前权限">—</span>
+      <span id="permBadge" class="badge" title="当前进程权限">—</span>
     </div>
   </header>
 
-  <section id="currentCard" class="current-card">
-    <div class="current-main">
-      <div class="current-label">当前使用</div>
-      <div id="currentVersion" class="current-version">—</div>
-      <div class="current-meta">
-        <span id="currentSource" class="tag">—</span>
-        <span id="currentGoVersion" class="muted mono"></span>
-      </div>
-    </div>
-    <button id="btnOpenCurrent" class="btn ghost" type="button">定位 current</button>
-  </section>
+  <main class="main">
 
-  <section class="list-section">
-    <div class="list-head">
-      <h2>可用版本</h2>
-      <div class="list-head-right">
-        <span id="listHint" class="muted"></span>
-        <button id="btnRefresh" class="btn ghost small" type="button">刷新</button>
-      </div>
-    </div>
-    <div id="list" class="list"></div>
-    <div id="emptyState" class="empty hidden"></div>
-  </section>
+    <div class="col-left">
+      <section class="glass hero">
+        <div class="hero-left">
+          <div class="hero-top">
+            <span class="eyebrow">当前使用</span>
+            <span id="currentArch" class="chip chip-arch">—</span>
+            <span id="currentSource" class="chip chip-accent">—</span>
+          </div>
+          <div id="currentVersion" class="hero-version">读取中…</div>
+        </div>
+        <div class="hero-right">
+          <button id="btnOpenCurrent" class="btn btn-ghost btn-hero" type="button">定位 current</button>
+        </div>
+      </section>
 
-  <footer class="toolbar">
+      <section class="glass panel versions-panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>可用版本</h2>
+            <span id="countBadge" class="count-badge">0</span>
+          </div>
+          <div class="panel-head-right">
+            <span id="listHint" class="head-hint" title=""></span>
+            <button id="btnRefresh" class="btn btn-ghost btn-xs" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="warnBar" class="warn-bar hidden" title=""><span id="warnText"></span></div>
+        <div class="row-head">
+          <div>版本目录</div>
+          <div>架构</div>
+          <div>状态</div>
+          <div class="th-actions">操作</div>
+        </div>
+        <div id="list" class="list"></div>
+        <div id="emptyState" class="empty hidden"></div>
+      </section>
+    </div>
+
+    <aside class="col-right">
+      <section class="glass mascot-card">
+        <div class="mascot-left">
+          <span class="mascot-tag">Go 小助手</span>
+          <div id="bubble" class="bubble">正在读取版本…</div>
+        </div>
+        <img class="mascot" src="{{MASCOT_SRC}}" alt="二次元看板娘" draggable="false">
+      </section>
+
+      <section class="glass panel wp-card">
+        <div class="wp-head">
+          <h2>背景壁纸</h2>
+          <div class="wp-pager">
+            <button id="wpPrev" class="icon-btn" type="button" title="上一张预设" aria-label="上一张预设"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M6.5 2 L3.5 5 L6.5 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <span id="wpCounter" class="wp-counter">—</span>
+            <button id="wpNext" class="icon-btn" type="button" title="下一张预设" aria-label="下一张预设"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M3.5 2 L6.5 5 L3.5 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+        </div>
+        <div class="wp-body">
+          <div id="wpThumbs" class="wp-thumbs"></div>
+          <div class="wp-name-row">
+            <span id="wpName" class="wp-name" title="">—</span>
+            <span id="wpModeTag" class="wp-mode-tag">预设</span>
+          </div>
+          <div class="wp-actions">
+            <button id="btnPickWp" class="btn btn-ghost btn-wp" type="button">自选图片…</button>
+            <button id="btnPureWp" class="btn btn-ghost btn-wp" type="button">纯色背景</button>
+          </div>
+          <div class="wp-sliders">
+            <div class="slider-row">
+              <label for="sliderFog">雾化</label>
+              <input id="sliderFog" type="range" min="0" max="100" step="1" value="60">
+              <span id="valFog" class="slider-val">60%</span>
+            </div>
+            <div class="slider-row">
+              <label for="sliderBlur">虚化</label>
+              <input id="sliderBlur" type="range" min="0" max="100" step="1" value="20">
+              <span id="valBlur" class="slider-val">20%</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+  </main>
+
+  <footer class="glass footer">
     <div class="root-editor">
       <label for="rootInput">版本根目录</label>
       <input id="rootInput" type="text" spellcheck="false" autocomplete="off">
-      <button id="btnSaveRoot" class="btn ghost small" type="button">保存并重扫</button>
+      <button id="btnSaveRoot" class="btn btn-ghost btn-bar" type="button">保存</button>
     </div>
-    <div class="toolbar-right">
-      <button id="btnApplyMachine" class="btn secondary" type="button">应用到系统级</button>
-      <span class="muted small-text">会写入系统环境变量，影响所有用户，需要管理员授权</span>
+    <div class="footer-right">
+      <button id="btnApplyMachine" class="btn btn-dark btn-bar" type="button" title="写入系统环境变量，影响所有用户，需要管理员授权">应用到系统级</button>
+      <span class="foot-note" title="日常切换只写当前用户环境变量，不需要管理员权限">仅系统级需管理员</span>
     </div>
   </footer>
 
-  <div id="toast" class="toast hidden"></div>
 </div>
+
+<div id="toast" class="toast hidden"></div>
 
 <script>
 /*{{SCRIPT}}*/
